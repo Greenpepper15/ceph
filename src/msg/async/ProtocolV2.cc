@@ -9,7 +9,6 @@
 #include "common/EventTrace.h"
 #include "common/ceph_crypto.h"
 #include "common/errno.h"
-#include "include/random.h"
 #include "auth/AuthClient.h"
 #include "auth/AuthServer.h"
 #include "auth/AuthSessionHandler.h" // for struct DecryptionError
@@ -1970,11 +1969,20 @@ CtPtr ProtocolV2::start_session_connect() {
   }
 }
 
+static uint64_t make_cookie(CephContext *cct) {
+  uint64_t cookie;
+  do {
+    cct->random()->get_bytes((char*)&cookie, sizeof(cookie));
+    // 0 identifies an unset cookie, so we draw until it is non-zero
+  } while (!cookie);
+  return cookie;
+}
+
 CtPtr ProtocolV2::send_client_ident() {
   ldout(cct, 20) << __func__ << dendl;
 
   if (!connection->policy.lossy && !client_cookie) {
-    client_cookie = ceph::util::generate_random_number<uint64_t>(1, -1ll);
+    client_cookie = make_cookie(cct);
   }
 
   uint64_t flags = 0;
@@ -2984,7 +2992,7 @@ CtPtr ProtocolV2::send_server_ident() {
   in_seq = 0;
 
   if (!connection->policy.lossy) {
-    server_cookie = ceph::util::generate_random_number<uint64_t>(1, -1ll);
+    server_cookie = make_cookie(cct);
   }
 
   uint64_t flags = 0;
